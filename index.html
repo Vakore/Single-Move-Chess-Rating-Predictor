@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chess Rating Predictor</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+<script src="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+
+<style>
+:root {
+  --bg:          #0b0f14;
+  --surface:     #131a24;
+  --surface-2:   #1c2535;
+  --border:      #253348;
+  --accent:      #d4a843;
+  --accent-glow: rgba(212,168,67,0.18);
+  --text:        #dce6f5;
+  --muted:       #5a7090;
+  --green:       #52c47a;
+  --red:         #e05555;
+  --r:           8px;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text); font-family: 'JetBrains Mono', monospace; font-size: 13px; min-height: 100vh; }
+
+/* ── Header ── */
+header {
+  padding: 22px 36px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: baseline; gap: 20px;
+  background: linear-gradient(180deg, rgba(212,168,67,0.04) 0%, transparent 100%);
+}
+.logo { font-family: 'Cormorant Garamond', serif; font-size: 26px; font-weight: 700; color: var(--accent); letter-spacing: 0.06em; white-space: nowrap; }
+.logo-sub { font-size: 10px; color: var(--muted); letter-spacing: 0.22em; text-transform: uppercase; }
+
+/* ── Input ── */
+.input-section {
+  padding: 20px 36px; border-bottom: 1px solid var(--border);
+  display: flex; gap: 20px; align-items: flex-end; flex-wrap: wrap;
+}
+.field { display: flex; flex-direction: column; gap: 5px; }
+.field-label { font-size: 10px; color: var(--muted); letter-spacing: 0.2em; text-transform: uppercase; }
+.row { display: flex; gap: 8px; align-items: flex-end; }
+input[type="text"], textarea {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r);
+  color: var(--text); font-family: 'JetBrains Mono', monospace; font-size: 12px;
+  padding: 9px 13px; outline: none; transition: border-color 0.2s;
+}
+input[type="text"]:focus, textarea:focus { border-color: var(--accent); }
+input[type="text"] { width: 320px; }
+textarea { width: 460px; min-height: 80px; resize: vertical; }
+.sep { color: var(--muted); font-size: 11px; padding-bottom: 9px; padding-left: 4px; padding-right: 4px; }
+.btn {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r);
+  color: var(--text); cursor: pointer; font-family: 'JetBrains Mono', monospace;
+  font-size: 11px; letter-spacing: 0.1em; padding: 9px 16px; transition: all 0.18s; white-space: nowrap;
+}
+.btn:hover { border-color: var(--accent); color: var(--accent); }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: #080c10; font-weight: 600; }
+.btn-primary:hover { background: #e8c055; border-color: #e8c055; color: #080c10; }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* ── Error ── */
+#error-banner {
+  display: none; margin: 14px 36px 0; padding: 10px 16px;
+  background: rgba(224,85,85,0.1); border: 1px solid var(--red);
+  border-radius: var(--r); color: var(--red); font-size: 12px;
+}
+
+/* ── Loading / progress ── */
+#loading {
+  display: none; flex-direction: column; align-items: center;
+  justify-content: center; gap: 14px; padding: 48px 36px;
+}
+.spinner { width: 38px; height: 38px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.75s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.load-title { font-size: 14px; color: var(--accent); }
+.load-sub { font-size: 11px; color: var(--muted); }
+
+/* Progress bar */
+.progress-wrap { width: 480px; display: flex; flex-direction: column; gap: 6px; }
+.progress-label { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+.progress-track {
+  width: 100%; height: 8px; background: var(--surface-2);
+  border: 1px solid var(--border); border-radius: 4px; overflow: hidden;
+}
+.progress-fill {
+  height: 100%; width: 0%; border-radius: 4px;
+  background: linear-gradient(90deg, var(--accent) 0%, #e8c055 100%);
+  transition: width 0.3s ease;
+}
+.progress-moves { font-size: 10px; color: var(--muted); text-align: center; }
+
+/* ── Analysis ── */
+#analysis { display: none; flex-direction: column; padding: 20px 36px 36px; gap: 18px; }
+.main-grid { display: grid; grid-template-columns: 52px auto 1fr; gap: 16px; align-items: start; }
+
+/* ── Eval bar ── */
+.eval-wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 4px; }
+.eval-bar { width: 34px; height: 480px; border: 1px solid var(--border); border-radius: 5px; overflow: hidden; display: flex; flex-direction: column; background: #111; }
+.eval-black-fill { background: #1e1e1e; transition: flex 0.45s ease; }
+.eval-white-fill { background: #d8ccb8; transition: flex 0.45s ease; }
+.eval-score { font-size: 10px; color: var(--muted); text-align: center; letter-spacing: 0.05em; }
+
+/* ── Board ── */
+.board-col { display: flex; flex-direction: column; gap: 10px; width: 480px; }
+#board-el { width: 480px !important; height: 480px !important; }
+
+.move-label {
+  background: var(--accent-glow); border: 1px solid rgba(212,168,67,0.25);
+  border-radius: var(--r); color: var(--accent); font-size: 12px;
+  padding: 8px 14px; min-height: 38px; display: flex; align-items: center; gap: 12px;
+}
+.move-label-move { font-weight: 600; font-size: 14px; }
+.move-label-elo  { color: rgba(212,168,67,0.7); font-size: 11px; }
+.nav-row { display: flex; gap: 6px; justify-content: center; }
+.nav-btn {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+  color: var(--text); cursor: pointer; font-size: 15px; padding: 7px 18px;
+  transition: border-color 0.18s, color 0.18s;
+}
+.nav-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Metrics */
+.metrics { display: flex; flex-direction: column; gap: 8px; }
+.metric-row { display: flex; flex-direction: column; gap: 3px; }
+.metric-hdr { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); letter-spacing: 0.14em; text-transform: uppercase; }
+.bar-track { height: 7px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 4px; width: 0%; transition: width 0.4s ease; }
+.bar-fill.sharp { background: linear-gradient(90deg, #4ec47a 0%, #e6b84a 55%, #e05555 100%); }
+.bar-fill.complex { background: linear-gradient(90deg, #4c80e0 0%, #9c4ce0 100%); }
+.sf-row { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); padding: 2px 0; }
+
+/* ── Sidebar ── */
+.sidebar { display: flex; flex-direction: column; gap: 12px; }
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; }
+.panel-hdr { font-size: 10px; color: var(--muted); letter-spacing: 0.2em; text-transform: uppercase; padding: 9px 14px; border-bottom: 1px solid var(--border); background: rgba(0,0,0,0.2); }
+
+/* Player rows */
+.player-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; gap: 12px; }
+.player-row + .player-row { border-top: 1px solid var(--border); }
+.p-info { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.p-name { font-size: 13px; font-weight: 600; }
+.p-side { font-size: 10px; color: var(--muted); }
+
+/* Dual rating methods */
+.p-elos { display: flex; gap: 20px; align-items: flex-start; }
+.p-method { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.p-method-label { font-size: 9px; color: var(--muted); letter-spacing: 0.15em; text-transform: uppercase; }
+.p-pred { font-size: 20px; color: var(--accent); font-weight: 600; line-height: 1; }
+.p-pred.mode { color: #7ab8e0; }
+.p-actual { font-size: 10px; color: var(--muted); margin-top: 4px; text-align: center; }
+.method-legend {
+  padding: 7px 14px; border-top: 1px solid var(--border);
+  display: flex; gap: 18px; font-size: 9px; color: var(--muted); letter-spacing: 0.12em;
+}
+.leg-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+.leg-expected { background: var(--accent); }
+.leg-mode { background: #7ab8e0; }
+
+/* Move list */
+.move-list-scroll { overflow-y: auto; max-height: 220px; }
+.move-pair { display: grid; grid-template-columns: 28px 1fr 1fr; border-bottom: 1px solid var(--border); }
+.mn-cell { padding: 5px 6px; font-size: 10px; color: var(--muted); display: flex; align-items: center; justify-content: center; border-right: 1px solid var(--border); background: rgba(0,0,0,0.15); }
+.mv-cell { padding: 5px 10px; cursor: pointer; transition: background 0.13s; display: flex; flex-direction: column; gap: 1px; }
+.mv-cell:hover { background: var(--surface-2); }
+.mv-cell.active { background: var(--accent-glow); }
+.mv-cell + .mv-cell { border-left: 1px solid var(--border); }
+.mv-san { font-size: 12px; font-weight: 600; }
+.mv-elo { font-size: 10px; color: var(--accent); opacity: 0.8; }
+
+/* Prob chart */
+.prob-panel { padding: 12px 14px; }
+.prob-title { font-size: 10px; color: var(--muted); letter-spacing: 0.18em; text-transform: uppercase; margin-bottom: 8px; }
+#probChart { max-height: 100px; }
+
+/* ELO chart */
+.chart-panel { padding: 14px 18px; }
+.chart-title { font-size: 10px; color: var(--muted); letter-spacing: 0.18em; text-transform: uppercase; margin-bottom: 10px; }
+#eloChart { max-height: 200px; }
+
+/* Highlights */
+.sq-hl-from, .sq-hl-to { position: absolute; inset: 0; pointer-events: none; z-index: 6; border-radius: 1px; }
+.sq-hl-from { background: rgba(212,168,67,0.45); }
+.sq-hl-to   { background: rgba(212,168,67,0.72); }
+
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: var(--surface); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<header>
+  <span class="logo">♜ Chess Rating Predictor</span>
+  <span class="logo-sub">Neural Network Move Analysis · Lichess Rapid Games</span>
+</header>
+
+<div id="error-banner"></div>
+
+<div class="input-section">
+  <div class="field">
+    <div class="field-label">Lichess URL</div>
+    <div class="row">
+      <input type="text" id="lichessUrl" placeholder="https://lichess.org/AbCdEfGh">
+      <button class="btn" id="fetchBtn" onclick="fetchLichess()">Fetch PGN</button>
+    </div>
+  </div>
+  <span class="sep">— or —</span>
+  <div class="field" style="flex:1">
+    <div class="field-label">PGN</div>
+    <textarea id="pgnInput" placeholder="Paste PGN here..."></textarea>
+  </div>
+  <button class="btn btn-primary" id="analyzeBtn" onclick="analyze()">Analyze Game</button>
+</div>
+
+<!-- Loading with progress -->
+<div id="loading">
+  <div class="spinner"></div>
+  <div class="load-title" id="loadTitle">Analyzing with Stockfish + Neural Network</div>
+  <div class="progress-wrap">
+    <div class="progress-label">
+      <span id="progressMove">Initializing...</span>
+      <span id="progressPct">0%</span>
+    </div>
+    <div class="progress-track">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+    <div class="progress-moves" id="progressCount">0 / ? moves</div>
+  </div>
+  <div class="load-sub">Each move requires Stockfish analysis at depth 12</div>
+</div>
+
+<!-- Analysis view -->
+<div id="analysis">
+  <div class="main-grid">
+
+    <!-- Eval bar -->
+    <div class="eval-wrap">
+      <div class="eval-bar">
+        <div class="eval-black-fill" id="evalBlack" style="flex:1"></div>
+        <div class="eval-white-fill" id="evalWhite" style="flex:1"></div>
+      </div>
+      <div class="eval-score" id="evalScore">0.00</div>
+    </div>
+
+    <!-- Board + controls -->
+    <div class="board-col">
+      <div id="board-el"></div>
+      <div class="move-label" id="moveLabel">
+        <span class="move-label-move">—</span>
+      </div>
+      <div class="nav-row">
+        <button class="nav-btn" onclick="goTo(-1)"      title="First">⏮</button>
+        <button class="nav-btn" onclick="goTo(ply-1)"   title="Previous (←)">◀</button>
+        <button class="nav-btn" onclick="goTo(ply+1)"   title="Next (→)">▶</button>
+        <button class="nav-btn" onclick="goToLast()"    title="Last">⏭</button>
+      </div>
+      <div class="metrics">
+        <div class="sf-row">
+          <span>Stockfish Evaluation</span>
+          <span id="sfDetail" style="color:var(--text)">—</span>
+        </div>
+        <div class="metric-row">
+          <div class="metric-hdr"><span>Position Sharpness</span><span id="sharpVal">0.000</span></div>
+          <div class="bar-track"><div class="bar-fill sharp" id="sharpBar"></div></div>
+        </div>
+        <div class="metric-row">
+          <div class="metric-hdr"><span>Position Complexity</span><span id="complexVal">0.000</span></div>
+          <div class="bar-track"><div class="bar-fill complex" id="complexBar"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sidebar -->
+    <div class="sidebar">
+
+      <!-- Player predictions with dual methods -->
+      <div class="panel">
+        <div class="panel-hdr">Game Prediction</div>
+        <div class="player-row">
+          <div class="p-info">
+            <div class="p-name" id="pWhiteName">White</div>
+            <div class="p-side">♙ White</div>
+          </div>
+          <div class="p-elos">
+            <div class="p-method">
+              <div class="p-method-label">Expected</div>
+              <div class="p-pred" id="pWhiteExp">—</div>
+            </div>
+            <div class="p-method">
+              <div class="p-method-label">Mode</div>
+              <div class="p-pred mode" id="pWhiteMode">—</div>
+            </div>
+          </div>
+        </div>
+        <div class="player-row">
+          <div class="p-info">
+            <div class="p-name" id="pBlackName">Black</div>
+            <div class="p-side">♟ Black</div>
+          </div>
+          <div class="p-elos">
+            <div class="p-method">
+              <div class="p-method-label">Expected</div>
+              <div class="p-pred" id="pBlackExp">—</div>
+            </div>
+            <div class="p-method">
+              <div class="p-method-label">Mode</div>
+              <div class="p-pred mode" id="pBlackMode">—</div>
+            </div>
+          </div>
+        </div>
+        <div class="method-legend">
+          <span><span class="leg-dot leg-expected"></span>Expected — weighted average across all 23 tiers</span>
+          <span><span class="leg-dot leg-mode"></span>Mode — most frequently predicted tier</span>
+        </div>
+        <div style="padding: 6px 14px 10px; font-size: 10px; color: var(--muted); border-top: 1px solid var(--border);" id="actualElos"></div>
+      </div>
+
+      <!-- Move list -->
+      <div class="panel" style="flex:1">
+        <div class="panel-hdr">Move-by-Move Analysis</div>
+        <div class="move-list-scroll" id="moveList"></div>
+      </div>
+
+      <!-- Per-move prob distribution -->
+      <div class="panel">
+        <div class="prob-panel">
+          <div class="prob-title" id="probTitle">Select a move to see rating distribution</div>
+          <canvas id="probChart"></canvas>
+        </div>
+      </div>
+
+    </div><!-- sidebar -->
+  </div><!-- main-grid -->
+
+  <!-- ELO timeline -->
+  <div class="panel chart-panel">
+    <div class="chart-title">Predicted ELO Over Game — click to jump to move</div>
+    <canvas id="eloChart"></canvas>
+  </div>
+
+</div><!-- #analysis -->
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+let gameData   = null;   // { header, moves[], white_pred, black_pred, initial_feat }
+let ply        = -1;
+let board      = null;
+let probChart  = null;
+let eloChart   = null;
+
+const TIERS   = [400,500,600,700,800,900,1000,1100,1200,1300,1400,1500,
+                 1600,1700,1800,1900,2000,2100,2200,2300,2400,2500,2600];
+const TIER_LBL = ['400','','600','','800','','1k','','1.2k','','1.4k','',
+                  '1.6k','','1.8k','','2k','','2.2k','','2.4k','','2.6k'];
+
+// ── Lichess fetch ──────────────────────────────────────────────────────────
+async function fetchLichess() {
+  const url = document.getElementById('lichessUrl').value.trim();
+  if (!url) { setError('Please enter a Lichess URL.'); return; }
+  setError(null);
+  document.getElementById('fetchBtn').disabled = true;
+  try {
+    const res  = await fetch('/api/lichess', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({url})
+    });
+    const data = await res.json();
+    if (data.error) { setError(data.error); }
+    else { document.getElementById('pgnInput').value = data.pgn; }
+  } catch(e) { setError('Lichess fetch failed: ' + e.message); }
+  document.getElementById('fetchBtn').disabled = false;
+}
+
+// ── Analyze via SSE ────────────────────────────────────────────────────────
+function resetState() {
+  // Data
+  gameData     = { moves: [], header: {}, initial_feat: null, white_pred: null, black_pred: null };
+  ply          = -1;
+  eloChartData = { labels: [], white: [], black: [] };
+
+  // Board
+  if (board) { board.destroy(); board = null; }
+
+  // Charts
+  if (probChart) { probChart.destroy(); probChart = null; }
+  if (eloChart)  { eloChart.destroy();  eloChart  = null; }
+
+  // DOM
+  document.getElementById('moveList').innerHTML   = '';
+  document.getElementById('moveLabel').innerHTML  = '<span class="move-label-move">—</span>';
+  document.getElementById('probTitle').textContent = 'Select a move to see rating distribution';
+  document.getElementById('pWhiteExp').textContent  = '—';
+  document.getElementById('pWhiteMode').textContent = '—';
+  document.getElementById('pBlackExp').textContent  = '—';
+  document.getElementById('pBlackMode').textContent = '—';
+  document.getElementById('actualElos').textContent = '';
+  document.getElementById('pWhiteName').textContent = 'White';
+  document.getElementById('pBlackName').textContent = 'Black';
+  setEvalBar(0);
+  setMetrics(0, 0, 0);
+
+  // Re-create blank canvases (Chart.js leaves stale state on the canvas element itself)
+  ['probChart', 'eloChart'].forEach(id => {
+    const old = document.getElementById(id);
+    const neu = document.createElement('canvas');
+    neu.id = id;
+    old.parentNode.replaceChild(neu, old);
+  });
+}
+
+function analyze() {
+  const pgn = document.getElementById('pgnInput').value.trim();
+  if (!pgn) { setError('Please enter or fetch a PGN first.'); return; }
+  setError(null);
+
+  resetState();
+
+  document.getElementById('loading').style.display  = 'flex';
+  document.getElementById('analysis').style.display = 'none';
+  document.getElementById('analyzeBtn').disabled    = true;
+  setProgress(0, 0, '?', 'Initializing...');
+
+  streamAnalysis(pgn);
+}
+
+async function streamAnalysis(pgn) {
+  let response;
+  try {
+    response = await fetch('/api/analyze', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({pgn})
+    });
+  } catch(e) {
+    setError('Connection failed: ' + e.message);
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('analyzeBtn').disabled   = false;
+    return;
+  }
+
+  const reader  = response.body.getReader();
+  const decoder = new TextDecoder();
+  let   buffer  = '';
+  let   boardInited = false;
+
+  while (true) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, {stream: true});
+
+    const lines = buffer.split('\n');
+    buffer = lines.pop();
+
+    let event = null;
+    for (const line of lines) {
+      if (line.startsWith('event: ')) { event = line.slice(7).trim(); }
+      else if (line.startsWith('data: ') && event) {
+        try {
+          const data = JSON.parse(line.slice(6));
+          // Init board on first move data so it's ready for position updates
+          if (event === 'move' && !boardInited) {
+            board = Chessboard('board-el', {
+              position:   'start',
+              pieceTheme: 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png'
+            });
+            boardInited = true;
+          }
+          handleSSE(event, data);
+        } catch(e) {}
+        event = null;
+      }
+    }
+  }
+
+  document.getElementById('analyzeBtn').disabled = false;
+}
+
+function handleSSE(event, data) {
+  switch(event) {
+    case 'header':
+      gameData.header = data;
+      document.getElementById('pWhiteName').textContent = data.white_name;
+      document.getElementById('pBlackName').textContent = data.black_name;
+      document.getElementById('actualElos').textContent =
+        `Actual ELO  —  ${data.white_name}: ${data.white_elo_actual}  ·  ${data.black_name}: ${data.black_elo_actual}`;
+      break;
+
+    case 'init_feat':
+      gameData.initial_feat = data;
+      setEvalBar(data.quality);
+      setMetrics(data.sharpness, data.intuitive, data.quality);
+      break;
+
+    case 'move': {
+      const mv = data.move;
+      gameData.moves.push(mv);
+      setProgress(data.completed, data.total,
+        data.total, `Analyzing move ${data.completed} of ${data.total}…`);
+      addMoveToList(mv);
+      // Update ELO chart incrementally
+      updateEloChart(data);
+      // Jump to last move as they arrive
+      ply = mv.ply;
+      displayPly(mv.ply);
+      break;
+    }
+
+    case 'done':
+      gameData.white_pred = data.white_pred;
+      gameData.black_pred = data.black_pred;
+      document.getElementById('pWhiteExp').textContent  = data.white_pred.expected_elo;
+      document.getElementById('pWhiteMode').textContent = data.white_pred.mode_elo;
+      document.getElementById('pBlackExp').textContent  = data.black_pred.expected_elo;
+      document.getElementById('pBlackMode').textContent = data.black_pred.mode_elo;
+      document.getElementById('loading').style.display  = 'none';
+      document.getElementById('analysis').style.display = 'flex';
+      finalizeEloChart();
+      goTo(0);
+      break;
+
+    case 'error':
+      setError('Analysis failed: ' + data.message);
+      document.getElementById('loading').style.display  = 'none';
+      document.getElementById('analyzeBtn').disabled    = false;
+      break;
+  }
+}
+
+// ── Progress bar ───────────────────────────────────────────────────────────
+function setProgress(done, total, totalLabel, label) {
+  const pct = total > 0 ? Math.round(done / total * 100) : 0;
+  document.getElementById('progressFill').style.width  = pct + '%';
+  document.getElementById('progressPct').textContent   = pct + '%';
+  document.getElementById('progressMove').textContent  = label;
+  document.getElementById('progressCount').textContent = `${done} / ${totalLabel} moves`;
+}
+
+// ── Navigation ─────────────────────────────────────────────────────────────
+function goToLast() { if (gameData) goTo(gameData.moves.length - 1); }
+
+function goTo(target) {
+  if (!gameData || gameData.moves.length === 0) return;
+  target = Math.max(-1, Math.min(gameData.moves.length - 1, target));
+  ply    = target;
+  if (ply === -1) {
+    board && board.position('start', false);
+    clearHighlights();
+    const f = gameData.initial_feat;
+    if (f) { setEvalBar(f.quality); setMetrics(f.sharpness, f.intuitive, f.quality); }
+    document.getElementById('moveLabel').innerHTML = '<span class="move-label-move">Starting Position</span>';
+    clearProbChart();
+  } else {
+    displayPly(ply);
+  }
+  highlightMoveListItem(ply);
+}
+
+function displayPly(p) {
+  const mv = gameData.moves[p];
+  if (!mv) return;
+  board && board.position(mv.fen_after, false);
+  applyHighlight(mv.uci);
+  setEvalBar(mv.quality_b);
+  setMetrics(mv.sharpness_b, mv.intuitive_b, mv.quality_b);
+  const prefix = mv.turn === 0 ? `${mv.move_num}.` : `${mv.move_num}…`;
+  document.getElementById('moveLabel').innerHTML =
+    `<span class="move-label-move">${prefix} ${mv.san}</span>` +
+    `<span class="move-label-elo">Predicted ${mv.turn===0?'White':'Black'} ELO: <b>${mv.pred_elo}</b>` +
+    ` &nbsp;·&nbsp; Best tier: <b>${mv.best_tier}</b></span>`;
+  buildProbChart(mv);
+}
+
+// ── Eval bar ───────────────────────────────────────────────────────────────
+function setEvalBar(q) {
+  q = Math.max(-500, Math.min(500, q));
+  const w = (q + 500) / 1000;
+  document.getElementById('evalWhite').style.flex = w;
+  document.getElementById('evalBlack').style.flex = 1 - w;
+  const label = Math.abs(q) >= 498
+    ? (q > 0 ? '+M' : '−M')
+    : (q >= 0 ? '+' : '') + (q / 100).toFixed(2);
+  document.getElementById('evalScore').textContent = label;
+}
+
+function setMetrics(sharp, complex, quality) {
+  document.getElementById('sharpBar').style.width   = (sharp   * 100).toFixed(1) + '%';
+  document.getElementById('complexBar').style.width = (complex * 100).toFixed(1) + '%';
+  document.getElementById('sharpVal').textContent   = sharp.toFixed(3);
+  document.getElementById('complexVal').textContent = complex.toFixed(3);
+  const q = Math.max(-500, Math.min(500, quality));
+  document.getElementById('sfDetail').textContent   =
+    Math.abs(q) >= 498
+      ? (q > 0 ? 'White winning (Mate)' : 'Black winning (Mate)')
+      : (q >= 0 ? '+' : '') + (q / 100).toFixed(2) + ' cp';
+}
+
+// ── Highlights ─────────────────────────────────────────────────────────────
+function clearHighlights() {
+  document.querySelectorAll('.sq-hl-from, .sq-hl-to').forEach(el => el.remove());
+}
+function applyHighlight(uci) {
+  clearHighlights();
+  if (!uci || uci.length < 4) return;
+  addSqHL(uci.slice(0,2), 'sq-hl-from');
+  addSqHL(uci.slice(2,4), 'sq-hl-to');
+}
+function addSqHL(sq, cls) {
+  setTimeout(() => {
+    const el = document.querySelector(`[data-square="${sq}"]`);
+    if (!el) return;
+    if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+    const ov = document.createElement('div');
+    ov.className = cls;
+    el.appendChild(ov);
+  }, 40);
+}
+
+// ── Move list ──────────────────────────────────────────────────────────────
+function addMoveToList(mv) {
+  const list = document.getElementById('moveList');
+  if (mv.turn === 0) {
+    // White move — start a new pair
+    const pair = document.createElement('div');
+    pair.className = 'move-pair';
+    pair.id = 'pair-' + mv.move_num;
+    const num = document.createElement('div');
+    num.className = 'mn-cell';
+    num.textContent = mv.move_num;
+    pair.appendChild(num);
+    pair.appendChild(makeMvCell(mv));
+    // placeholder for black
+    const ph = document.createElement('div');
+    ph.className = 'mv-cell';
+    ph.id = 'ph-' + mv.move_num;
+    pair.appendChild(ph);
+    list.appendChild(pair);
+  } else {
+    // Black move — fill in placeholder
+    const ph = document.getElementById('ph-' + mv.move_num);
+    if (ph) {
+      ph.id = 'mc-' + mv.ply;
+      ph.className = 'mv-cell';
+      ph.onclick = () => goTo(mv.ply);
+      ph.innerHTML = `<span class="mv-san">${mv.san}</span><span class="mv-elo">${mv.pred_elo} Elo</span>`;
+    }
+  }
+}
+
+function makeMvCell(mv) {
+  const c = document.createElement('div');
+  c.className = 'mv-cell';
+  c.id = 'mc-' + mv.ply;
+  c.onclick = () => goTo(mv.ply);
+  c.innerHTML = `<span class="mv-san">${mv.san}</span><span class="mv-elo">${mv.pred_elo} Elo</span>`;
+  return c;
+}
+
+function highlightMoveListItem(p) {
+  document.querySelectorAll('.mv-cell').forEach(el => el.classList.remove('active'));
+  const el = document.getElementById('mc-' + p);
+  if (el) { el.classList.add('active'); el.scrollIntoView({block:'nearest'}); }
+}
+
+// ── Prob chart ─────────────────────────────────────────────────────────────
+function clearProbChart() {
+  if (probChart) { probChart.destroy(); probChart = null; }
+  document.getElementById('probTitle').textContent = 'Select a move to see rating distribution';
+}
+function buildProbChart(mv) {
+  if (probChart) { probChart.destroy(); probChart = null; }
+  const values = TIERS.map(t => (mv.probs[String(t)] || 0) * 100);
+  const peak   = values.indexOf(Math.max(...values));
+  const side   = mv.turn === 0 ? 'White' : 'Black';
+  document.getElementById('probTitle').textContent =
+    `${side} move ${mv.move_num} — ${mv.san}  ·  Peak: ${TIERS[peak]} Elo`;
+  probChart = new Chart(document.getElementById('probChart'), {
+    type: 'bar',
+    data: {
+      labels: TIER_LBL,
+      datasets: [{
+        data: values,
+        backgroundColor: values.map((_,i) =>
+          Math.abs(i-peak) <= 1 ? 'rgba(212,168,67,0.90)' : 'rgba(212,168,67,0.22)'),
+        borderWidth: 0, borderRadius: 2,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: true,
+      plugins: {
+        legend: {display: false},
+        tooltip: {
+          callbacks: {
+            title: ctx => TIERS[ctx[0].dataIndex] + ' Elo',
+            label: ctx => ctx.raw.toFixed(2) + '%'
+          }
+        }
+      },
+      scales: {
+        x: { ticks: {color:'#5a7090', font:{family:'JetBrains Mono', size:9}}, grid:{color:'rgba(255,255,255,0.04)'} },
+        y: { display: false }
+      }
+    }
+  });
+}
+
+// ── ELO timeline ───────────────────────────────────────────────────────────
+let eloChartData = { labels:[], white:[], black:[] };
+
+function updateEloChart(data) {
+  const mv  = data.move;
+  const lbl = mv.turn===0 ? `${mv.move_num}.` : `${mv.move_num}…`;
+  eloChartData.labels.push(lbl);
+  eloChartData.white.push(mv.turn===0 ? mv.pred_elo : null);
+  eloChartData.black.push(mv.turn===1 ? mv.pred_elo : null);
+  // Build/update chart live
+  if (!eloChart) {
+    eloChart = new Chart(document.getElementById('eloChart'), {
+      type: 'line',
+      data: {
+        labels: eloChartData.labels,
+        datasets: [
+          {
+            label: 'White ♙', data: eloChartData.white,
+            borderColor: '#d8ccb8', backgroundColor: 'rgba(216,204,184,0.08)',
+            pointBackgroundColor: '#d8ccb8', pointRadius: 3, borderWidth: 2,
+            spanGaps: false, tension: 0.3,
+          },
+          {
+            label: 'Black ♟', data: eloChartData.black,
+            borderColor: '#7a9bc0', backgroundColor: 'rgba(122,155,192,0.08)',
+            pointBackgroundColor: '#7a9bc0', pointRadius: 3, borderWidth: 2,
+            spanGaps: false, tension: 0.3,
+          }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: true,
+        animation: false,
+        plugins: {
+          legend: {labels:{color:'#5a7090', font:{family:'JetBrains Mono', size:11}, boxWidth:20}}
+        },
+        scales: {
+          x: { ticks:{color:'#5a7090', font:{family:'JetBrains Mono',size:10}, maxTicksLimit:24}, grid:{color:'rgba(255,255,255,0.04)'} },
+          y: { min:400, max:2600, ticks:{color:'#5a7090', font:{family:'JetBrains Mono',size:10}, stepSize:200, callback:v=>v>=1000?(v/1000).toFixed(1)+'k':v}, grid:{color:'rgba(255,255,255,0.04)'} }
+        },
+        onClick: (evt, elements) => { if (elements.length > 0) goTo(elements[0].index); }
+      }
+    });
+  } else {
+    eloChart.data.labels   = eloChartData.labels;
+    eloChart.data.datasets[0].data = eloChartData.white;
+    eloChart.data.datasets[1].data = eloChartData.black;
+    eloChart.update('none');
+  }
+}
+
+function finalizeEloChart() {
+  if (!eloChart || !gameData.header) return;
+  const addRef = (elo, color) => {
+    const n = parseInt(elo);
+    if (isNaN(n)) return;
+    eloChart.data.datasets.push({
+      label: `actual ${n}`, data: eloChartData.labels.map(()=>n),
+      borderColor: color, borderDash:[5,5], borderWidth:1, pointRadius:0, spanGaps:true,
+    });
+  };
+  addRef(gameData.header.white_elo_actual, 'rgba(216,204,184,0.35)');
+  addRef(gameData.header.black_elo_actual, 'rgba(122,155,192,0.35)');
+  eloChart.update();
+}
+
+// ── Error ──────────────────────────────────────────────────────────────────
+function setError(msg) {
+  const el = document.getElementById('error-banner');
+  if (msg) { el.textContent = msg; el.style.display = 'block'; }
+  else     { el.style.display = 'none'; }
+}
+
+// ── Keyboard ───────────────────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (!gameData || gameData.moves.length === 0) return;
+  const tag = e.target.tagName;
+  if (tag === 'TEXTAREA' || tag === 'INPUT') return;
+  if (e.key === 'ArrowLeft')  goTo(ply - 1);
+  if (e.key === 'ArrowRight') goTo(ply + 1);
+  if (e.key === 'Home')       goTo(-1);
+  if (e.key === 'End')        goToLast();
+});
+</script>
+</body>
+</html>

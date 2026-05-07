@@ -1,0 +1,23 @@
+# Chess Rating Predictor – Python dependencies
+# Install with:  pip install -r requirements.txt
+
+# Chess
+chess>=1.10.0
+
+# Stockfish Python wrapper (uses UCI protocol via subprocess)
+# Note: you must separately install the Stockfish binary:
+#   Ubuntu/Debian:  sudo apt install stockfish
+#   macOS:          brew install stockfish
+#   Windows:        https://stockfishchess.org/download/
+
+# Data
+h5py>=3.9.0
+numpy>=1.24.0
+zstandard>=0.21.0       # for decompressing Lichess .zst archives
+
+# ML
+torch>=2.1.0            # install the CUDA variant from pytorch.org if using GPU
+# torchvision not needed
+
+# Utilities
+tqdm>=4.66.0            # optional nice progress bars (used nowhere yet, easy to add)
